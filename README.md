@@ -22,6 +22,9 @@ $ strx --port 3000
 
 By default, aliases are stored as flat files in your user config directory (e.g. `~/.config/strx/`).
 
+Run `strx --version` to print JSON build information without starting the
+server or opening the alias store.
+
 ## API
 
 1. `GET /` Display All Aliases
@@ -40,6 +43,7 @@ By default, aliases are stored as flat files in your user config directory (e.g.
 2. `POST /create` Create a New Alias
 
     Creates a new alias for a given URL. If no alias is provided, a random one is generated.
+    The alias `version` is reserved and returns HTTP 400.
 
     Request Body:
 
@@ -72,3 +76,15 @@ By default, aliases are stored as flat files in your user config directory (e.g.
     Redirects to the URL associated with the given alias.
 
     Example: Visiting `http://localhost:{strx port}/example` in your browser will redirect to `https://example.com`.
+
+4. `GET /version` Display Build Information
+
+    Returns the same JSON as `strx --version`: `go` (Go version), `path`
+    (build package path), and `settings` (a string-to-string map). For
+    VCS-stamped builds, `settings["vcs.revision"]` contains the full Git
+    commit SHA. The response is marked `Cache-Control: no-store`.
+
+    If your Pi already has a `version` alias, rename its file in the alias
+    store before upgrading so the link remains reachable at its new name.
+    strx won't rename or delete the file; `/version` now serves build
+    information instead of redirecting to that alias.

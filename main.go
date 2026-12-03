@@ -5,6 +5,7 @@ import (
 	"flag"
 	"log"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 )
@@ -16,7 +17,19 @@ var urlStore Store
 func main() {
 	port := flag.String("port", "3000", "Port to run the server on")
 	store := flag.String("store", "file", "Store type: memory or file")
+	version := flag.Bool("version", false, "Print build information as JSON and exit")
 	flag.Parse()
+
+	if *version {
+		info, ok := readVersion()
+		if !ok {
+			log.Fatal("build information unavailable")
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(info); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 
 	if *store == "file" {
 		fileStore := NewFilesStore(ApplicationName)
@@ -27,19 +40,22 @@ func main() {
 		urlStore = NewInMemoryStore()
 	}
 
-	mux := http.NewServeMux()
-
-	mux.HandleFunc("GET /", handleIndex)
-	mux.HandleFunc("POST /create", handleCreate)
-	mux.HandleFunc("GET /{alias}", handleResolve)
-
-	handler := loggingMiddleware(mux)
+	handler := loggingMiddleware(newMux())
 
 	addr := ":" + *port
 	log.Printf("Listening on %s", addr)
 	if err := http.ListenAndServe(addr, handler); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func newMux() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /", handleIndex)
+	mux.HandleFunc("POST /create", handleCreate)
+	mux.HandleFunc("GET /"+versionAlias, handleVersion)
+	mux.HandleFunc("GET /{alias}", handleResolve)
+	return mux
 }
 
 func loggingMiddleware(next http.Handler) http.Handler {
@@ -112,6 +128,10 @@ func handleCreate(w http.ResponseWriter, r *http.Request) {
 	if alias == "" {
 		word1, word2 := randomWords()
 		alias = word1 + "-" + word2
+	}
+	if alias == versionAlias {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `Alias "version" is reserved`})
+		return
 	}
 
 	urlStore.Set(alias, req.URL)
